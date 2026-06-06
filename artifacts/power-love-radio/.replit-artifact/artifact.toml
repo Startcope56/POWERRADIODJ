@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Power Love Song Hits"
+version = "1.0.0"
+id = "artifacts/power-love-radio"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 18660
+
+[services.development]
+run = "pnpm --filter @workspace/power-love-radio run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/power-love-radio", "run", "build" ]
+publicDir = "artifacts/power-love-radio/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "18660"
+BASE_PATH = "/"
