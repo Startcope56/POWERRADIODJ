@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Power Love Song Hits — Offline Radio</title>
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#10020a;--bg2:#1a0510;--card:#1f060e;--border:#3d0f1e;
+    --primary:#e8185a;--primary2:#ff4d82;--muted:#6b2040;--text:#f5e6eb;
+    --text2:#c97a95;
+    font-family:'Segoe UI',system-ui,sans-serif;
+  }
+  body{background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+  .glow{position:fixed;top:0;left:50%;transform:translateX(-50%);
+    width:80%;height:300px;
+    background:radial-gradient(ellipse,rgba(232,24,90,.2),transparent 70%);
+    pointer-events:none;z-index:0}
+  /* HEADER */
+  header{display:flex;justify-content:space-between;align-items:center;
+    padding:20px 24px;position:relative;z-index:1}
+  .logo{display:flex;align-items:center;gap:10px;font-size:1.3rem;font-weight:700}
+  .logo-mark{width:34px;height:34px;border-radius:50%;border:2px solid var(--primary);
+    display:flex;align-items:center;justify-content:center;font-size:1rem;
+    animation:glow-pulse 2s ease-in-out infinite}
+  @keyframes glow-pulse{
+    0%,100%{box-shadow:0 0 0 0 rgba(232,24,90,.5)}
+    50%{box-shadow:0 0 0 10px rgba(232,24,90,0)}}
+  .logo-text em{color:var(--primary);font-style:normal}
+  .admin-btn{background:none;border:1px solid var(--border);color:var(--text2);
+    border-radius:8px;padding:8px 18px;cursor:pointer;font-size:.88rem;
+    transition:.2s;letter-spacing:.03em}
+  .admin-btn:hover{border-color:var(--primary);color:var(--primary)}
+
+  /* MAIN */
+  main{position:relative;z-index:1;display:flex;flex-direction:column;
+    align-items:center;padding:12px 24px 48px;gap:0}
+
+  /* NOW PLAYING */
+  .now-playing{width:100%;max-width:420px;background:var(--card);
+    border:1px solid var(--border);border-radius:24px;
+    padding:36px 28px 32px;text-align:center;
+    transition:box-shadow .6s,border-color .6s;margin-bottom:28px}
+  .now-playing.on-air{
+    border-color:rgba(232,24,90,.45);
+    box-shadow:0 0 70px -12px rgba(232,24,90,.4)}
+  .note-wrap{width:84px;height:84px;border-radius:50%;
+    background:rgba(232,24,90,.12);margin:0 auto 22px;
+    display:flex;align-items:center;justify-content:center;transition:.4s}
+  .now-playing.on-air .note-wrap{
+    box-shadow:0 0 30px rgba(232,24,90,.3);transform:scale(1.08)}
+  .note-wrap svg{width:36px;height:36px;fill:var(--primary)}
+  .now-playing.on-air .note-wrap svg{animation:bob 1.8s ease-in-out infinite}
+  @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+  #trackTitle{font-size:1.55rem;font-weight:700;color:#fff;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:8px}
+  #trackArtist{font-size:1rem;color:var(--primary);font-weight:500;margin-bottom:4px}
+  #trackStatus{font-size:.75rem;color:var(--muted);letter-spacing:.18em;text-transform:uppercase}
+
+  /* PLAY BTN */
+  #playBtn{width:90px;height:90px;border-radius:50%;border:none;
+    cursor:pointer;font-size:2.2rem;
+    display:flex;align-items:center;justify-content:center;
+    transition:transform .2s,box-shadow .2s;margin-bottom:28px}
+  #playBtn.idle{background:var(--primary);color:#fff;
+    box-shadow:0 0 36px rgba(232,24,90,.6)}
+  #playBtn.playing{background:rgba(232,24,90,.15);color:var(--primary);
+    border:2px solid rgba(232,24,90,.5)}
+  #playBtn:hover{transform:scale(1.07)}
+  #playBtn:active{transform:scale(.96)}
+
+  /* PLAYLIST */
+  .playlist-wrap{width:100%;max-width:600px;margin-bottom:24px}
+  .playlist-label{font-size:.72rem;font-weight:600;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--muted);margin-bottom:10px}
+  .playlist-box{background:rgba(31,6,14,.55);border:1px solid var(--border);
+    border-radius:16px;height:280px;overflow-y:auto;padding:10px}
+  .playlist-box::-webkit-scrollbar{width:4px}
+  .playlist-box::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+  .pl-item{display:flex;justify-content:space-between;align-items:center;
+    padding:10px 13px;border-radius:12px;border:1px solid transparent;transition:.25s}
+  .pl-item.active{background:rgba(232,24,90,.18);border-color:rgba(232,24,90,.35);
+    box-shadow:0 0 12px rgba(232,24,90,.12)}
+  .pl-item:not(.active):hover{background:rgba(255,255,255,.04)}
+  .pl-title{font-weight:500;font-size:.88rem;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis;max-width:260px}
+  .pl-artist{font-size:.76rem;color:var(--text2)}
+  .pl-dot{width:8px;height:8px;border-radius:50%;background:var(--primary);
+    animation:glow-pulse 1.4s ease-in-out infinite;flex-shrink:0;margin-left:10px}
+  .pl-empty{color:var(--muted);text-align:center;padding:40px 0;font-size:.88rem}
+
+  /* DOWNLOAD BTN */
+  .dl-btn{display:flex;align-items:center;gap:8px;font-size:.85rem;
+    color:var(--text2);border:1px solid var(--border);border-radius:12px;
+    padding:10px 22px;background:none;cursor:pointer;transition:.2s}
+  .dl-btn:hover{border-color:var(--primary);color:var(--primary)}
+  .dl-btn svg{width:16px;height:16px;fill:currentColor}
+
+  /* ADMIN OVERLAY */
+  #admin{display:none;position:fixed;inset:0;background:var(--bg);
+    z-index:100;overflow-y:auto}
+  #admin.open{display:block}
+  .a-header{display:flex;justify-content:space-between;align-items:center;
+    padding:20px 24px;border-bottom:1px solid var(--border);
+    position:sticky;top:0;background:var(--bg);z-index:2}
+  .a-header h2{font-size:1.1rem;font-weight:700}
+  .close-btn{background:none;border:none;color:var(--text2);
+    font-size:1.6rem;line-height:1;cursor:pointer;transition:.2s}
+  .close-btn:hover{color:var(--primary)}
+  .a-body{max-width:680px;margin:0 auto;padding:28px 24px 80px}
+  .a-section{margin-bottom:36px}
+  .a-title{font-size:1.1rem;font-weight:600;display:flex;
+    align-items:center;gap:8px;padding-bottom:10px;
+    border-bottom:1px solid var(--border);margin-bottom:16px}
+  .badge{background:rgba(232,24,90,.15);color:var(--primary);
+    font-size:.72rem;padding:2px 10px;border-radius:20px;font-weight:600}
+  .form-card{background:var(--card);border:1px solid var(--border);
+    border-radius:16px;padding:20px;margin-bottom:16px}
+  .form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+  @media(max-width:480px){.form-row{grid-template-columns:1fr}}
+  label{display:block;font-size:.76rem;color:var(--text2);margin-bottom:5px;font-weight:500}
+  input[type=text]{width:100%;background:#0d0108;border:1px solid var(--border);
+    color:var(--text);border-radius:8px;padding:10px 12px;font-size:.9rem;
+    outline:none;transition:.2s}
+  input[type=text]:focus{border-color:var(--primary)}
+  input[type=file]{width:100%;background:#0d0108;border:1px solid var(--border);
+    color:var(--text2);border-radius:8px;padding:9px 12px;font-size:.85rem;
+    cursor:pointer;outline:none}
+  .upload-btn{width:100%;background:var(--primary);color:#fff;border:none;
+    border-radius:10px;padding:12px;font-size:.9rem;font-weight:700;
+    cursor:pointer;transition:.2s;margin-top:14px;letter-spacing:.04em}
+  .upload-btn:hover{background:var(--primary2)}
+  .upload-btn:disabled{opacity:.45;cursor:not-allowed}
+  .prog-wrap{height:4px;background:var(--border);border-radius:2px;
+    margin-top:10px;overflow:hidden;display:none}
+  .prog-fill{height:100%;background:var(--primary);width:0%;transition:width .1s}
+  .track-list{display:flex;flex-direction:column;gap:8px}
+  .track-row{display:flex;justify-content:space-between;align-items:center;
+    background:var(--card);border:1px solid var(--border);
+    border-radius:10px;padding:12px 14px;gap:8px}
+  .track-info{min-width:0}
+  .track-info .t-title{font-weight:600;font-size:.9rem;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .track-info .t-sub{font-size:.78rem;color:var(--text2)}
+  .del-btn{background:none;border:none;color:#c84040;cursor:pointer;
+    font-size:1.1rem;flex-shrink:0;transition:.2s;padding:4px 6px}
+  .del-btn:hover{color:#ff6060}
+  .empty-note{color:var(--muted);font-size:.85rem;padding:12px 0}
+
+  /* TOAST */
+  .toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);
+    background:#1f0510;border:1px solid var(--primary);color:var(--text);
+    border-radius:12px;padding:13px 26px;z-index:999;font-size:.88rem;
+    white-space:nowrap;pointer-events:none;
+    animation:toast-in .3s ease}
+  @keyframes toast-in{from{opacity:0;transform:translateX(-50%) translateY(10px)}
+    to{opacity:1;transform:translateX(-50%) translateY(0)}}
+</style>
+</head>
+<body>
+<div class="glow"></div>
+
+<!-- ═══ HOME ═══ -->
+<header>
+  <div class="logo">
+    <div class="logo-mark">&#9834;</div>
+    <div class="logo-text">Power Love <em>Hits</em></div>
+  </div>
+  <button class="admin-btn" onclick="openAdmin()">&#8942;&nbsp; Admin</button>
+</header>
+
+<main>
+  <div class="now-playing" id="nowPlaying">
+    <div class="note-wrap">
+      <svg viewBox="0 0 24 24"><path d="M9 3v11.26A4 4 0 1 0 11 18V7h6V3H9z"/></svg>
+    </div>
+    <div id="trackTitle">Ready to broadcast</div>
+    <div id="trackArtist"></div>
+    <div id="trackStatus"></div>
+  </div>
+
+  <button id="playBtn" class="idle" onclick="togglePlay()">&#9654;</button>
+
+  <div class="playlist-wrap">
+    <div class="playlist-label" id="plLabel">Playlist &mdash; 0 songs</div>
+    <div class="playlist-box" id="plBox">
+      <div class="pl-empty">No songs yet. Open Admin to upload.</div>
+    </div>
+  </div>
+
+  <button class="dl-btn" onclick="downloadSelf()">
+    <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zm-7 9H5v2h14v-2h-7z"/></svg>
+    Get Offline HTML Code
+  </button>
+</main>
+
+<!-- ═══ ADMIN ═══ -->
+<div id="admin">
+  <div class="a-header">
+    <h2>Station Administration</h2>
+    <button class="close-btn" onclick="closeAdmin()">&#215;</button>
+  </div>
+  <div class="a-body">
+
+    <!-- SONGS -->
+    <div class="a-section">
+      <div class="a-title">&#9836; Upload Songs</div>
+      <div class="form-card">
+        <div class="form-row">
+          <div><label>Title *</label>
+            <input type="text" id="sTitle" placeholder="Song title"/></div>
+          <div><label>Artist</label>
+            <input type="text" id="sArtist" placeholder="Artist name (optional)"/></div>
+        </div>
+        <div><label>Audio File *</label>
+          <input type="file" id="sFile" accept="audio/*"/></div>
+        <div class="prog-wrap" id="sProg"><div class="prog-fill" id="sFill"></div></div>
+        <button class="upload-btn" id="sBtn" onclick="uploadSong()">Upload Song</button>
+      </div>
+      <div class="track-list" id="songList"></div>
+    </div>
+
+    <!-- JINGLES -->
+    <div class="a-section">
+      <div class="a-title">
+        &#127908; Station Jingles
+        <span class="badge" id="jBadge">0 / 4</span>
+      </div>
+      <div class="form-card">
+        <div><label>Jingle Title *</label>
+          <input type="text" id="jTitle" placeholder="e.g. Power Sweeper"/></div>
+        <div style="margin-top:12px"><label>Audio File *</label>
+          <input type="file" id="jFile" accept="audio/*"/></div>
+        <div class="prog-wrap" id="jProg"><div class="prog-fill" id="jFill"></div></div>
+        <button class="upload-btn" id="jBtn" onclick="uploadJingle()">Upload Jingle</button>
+      </div>
+      <div class="track-list" id="jingleList"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ════════════════════════════════════════════════════
+//  POWER LOVE SONG HITS — Offline Radio Engine
+//  Features: AGC · Crossfade · Auto DJ · TTS Time Check
+// ════════════════════════════════════════════════════
+
+const DB_NAME  = 'PowerLoveFM';
+const DB_VER   = 2;
+const SONGS_BEFORE_BREAK = 5;
+const XFADE_SEC = 4;          // crossfade duration in seconds
+const MAX_JINGLES = 4;
+
+let db;
+let songs   = [];
+let jingles = [];
+let blobUrls = {};   // id → objectURL
+
+// Engine state (all mutable, safe to read in callbacks)
+const E = {
+  playing:    false,
+  phase:      'song',  // 'song' | 'jingle' | 'tts'
+  songIdx:    0,
+  songCount:  0,       // songs played since last break
+  crossfading:false,
+  slot:       'a',     // 'a' | 'b'
+};
+
+// Web Audio nodes (created once on first play)
+let ctx, compressor, gainA, gainB, elA, elB;
+
+// ─── IndexedDB ──────────────────────────────────────
+function openDb() {
+  return new Promise((res, rej) => {
+    const req = indexedDB.open(DB_NAME, DB_VER);
+    req.onupgradeneeded = e => {
+      const d = e.target.result;
+      ['songs','jingles'].forEach(s => {
+        if (!d.objectStoreNames.contains(s))
+          d.createObjectStore(s, { keyPath:'id', autoIncrement:true });
+      });
+    };
+    req.onsuccess = e => res(e.target.result);
+    req.onerror   = e => rej(e.target.error);
+  });
+}
+const dbAll = (store) => new Promise((res,rej) => {
+  const r = db.transaction(store,'readonly').objectStore(store).getAll();
+  r.onsuccess = e => res(e.target.result);
+  r.onerror   = e => rej(e.target.error);
+});
+const dbAdd = (store, obj) => new Promise((res,rej) => {
+  const r = db.transaction(store,'readwrite').objectStore(store).add(obj);
+  r.onsuccess = e => res(e.target.result);
+  r.onerror   = e => rej(e.target.error);
+});
+const dbDel = (store, id) => new Promise((res,rej) => {
+  const r = db.transaction(store,'readwrite').objectStore(store).delete(id);
+  r.onsuccess = () => res();
+  r.onerror   = e => rej(e.target.error);
+});
+
+// ─── Blob URL cache ────────────────────────────────
+function getUrl(track) {
+  if (!blobUrls[track.id]) {
+    blobUrls[track.id] = URL.createObjectURL(
+      new Blob([track.data], { type: track.type || 'audio/mpeg' })
+    );
+  }
+  return blobUrls[track.id];
+}
+function freeUrl(id) {
+  if (blobUrls[id]) { URL.revokeObjectURL(blobUrls[id]); delete blobUrls[id]; }
+}
+
+// ─── Web Audio init ────────────────────────────────
+function initAudio() {
+  if (ctx) return;
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+
+  // AGC via DynamicsCompressor
+  compressor = ctx.createDynamicsCompressor();
+  Object.assign(compressor, {
+    threshold: { value: -24 }, knee:    { value: 30 },
+    ratio:     { value: 12  }, attack:  { value: 0.003 },
+    release:   { value: 0.25 }
+  });
+  compressor.threshold.setValueAtTime(-24, ctx.currentTime);
+  compressor.knee.setValueAtTime(30,       ctx.currentTime);
+  compressor.ratio.setValueAtTime(12,      ctx.currentTime);
+  compressor.attack.setValueAtTime(0.003,  ctx.currentTime);
+  compressor.release.setValueAtTime(0.25,  ctx.currentTime);
+  compressor.connect(ctx.destination);
+
+  gainA = ctx.createGain(); gainA.gain.value = 1; gainA.connect(compressor);
+  gainB = ctx.createGain(); gainB.gain.value = 0; gainB.connect(compressor);
+
+  elA = new Audio(); elA.preload = 'auto';
+  elB = new Audio(); elB.preload = 'auto';
+
+  ctx.createMediaElementSource(elA).connect(gainA);
+  ctx.createMediaElementSource(elB).connect(gainB);
+}
+
+// ─── Slot helpers ──────────────────────────────────
+const aEl  = () => E.slot === 'a' ? elA : elB;
+const bEl  = () => E.slot === 'a' ? elB : elA;
+const aGn  = () => E.slot === 'a' ? gainA : gainB;
+const bGn  = () => E.slot === 'a' ? gainB : gainA;
+const swap = () => E.slot = E.slot === 'a' ? 'b' : 'a';
+
+// ─── Crossfade play ────────────────────────────────
+function crossfadeTo(url, onEnd) {
+  if (!ctx) return;
+  if (ctx.state === 'suspended') ctx.resume();
+  E.crossfading = true;
+  const next  = bEl(), nG = bGn(), cG = aGn();
+  const now   = ctx.currentTime;
+  next.src = url; next.load();
+  next.play().then(() => {
+    nG.gain.cancelScheduledValues(now);
+    nG.gain.setValueAtTime(0, now);
+    nG.gain.linearRampToValueAtTime(1, now + XFADE_SEC);
+    cG.gain.cancelScheduledValues(now);
+    cG.gain.setValueAtTime(cG.gain.value, now);
+    cG.gain.linearRampToValueAtTime(0, now + XFADE_SEC);
+    setTimeout(() => { aEl().pause(); aEl().src=''; swap(); E.crossfading=false; }, XFADE_SEC*1000);
+    next.onended = () => { E.crossfading=false; onEnd(); };
+  }).catch(() => { E.crossfading=false; onEnd(); });
+}
+
+function playDirect(url, onEnd) {
+  if (!ctx) return;
+  if (ctx.state === 'suspended') ctx.resume();
+  const el=aEl(), g=aGn(), ig=bGn(), now=ctx.currentTime;
+  g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(1,now);
+  ig.gain.cancelScheduledValues(now); ig.gain.setValueAtTime(0,now);
+  el.src=url; el.load(); el.play().catch(()=>{});
+  el.onended = onEnd;
+  attachTimeupdate(el, onEnd);
+}
+
+function attachTimeupdate(el, onEnd) {
+  el.ontimeupdate = () => {
+    if (!E.crossfading && el.duration>0 &&
+        (el.duration - el.currentTime) <= XFADE_SEC+0.5 &&
+        E.phase==='song' && E.playing) {
+      el.ontimeupdate = null;
+      advance();
+    }
+  };
+}
+
+// ─── TTS Time Check ────────────────────────────────
+function buildTimeText() {
+  const now = new Date();
+  const h   = now.getHours(), m = now.getMinutes();
+  const h12 = h % 12 || 12;
+  const ampm = h < 12 ? 'in the morning'
+             : h < 17 ? 'in the afternoon'
+             : 'in the evening';
+  let phrase;
+  if      (m === 0)  phrase = h12 + " o'clock";
+  else if (m === 15) phrase = 'quarter past ' + h12;
+  else if (m === 30) phrase = 'half past ' + h12;
+  else if (m === 45) phrase = 'quarter to ' + ((h12 % 12) + 1);
+  else               phrase = h12 + ':' + (m < 10 ? '0'+m : m);
+  return (
+    'This is Power Love FM. ' +
+    'Time check. ' +
+    'It is now, ' + phrase + ', ' + ampm + '. ' +
+    'Thank you for staying with us. ' +
+    'More beautiful love songs, coming up next. ' +
+    'This is Power Love FM, where every song is for you.'
+  );
+}
+
+function pickFemaleVoice() {
+  const voices = speechSynthesis.getVoices();
+  const want = ['samantha','karen','victoria','fiona','allison',
+                'ava','serena','moira','zoe','tessa','susan',
+                'google us english','microsoft zira','microsoft hazel'];
+  for (const n of want) {
+    const v = voices.find(v => v.name.toLowerCase().includes(n));
+    if (v) return v;
+  }
+  return voices.find(v => v.lang.startsWith('en-'))
+      || voices.find(v => v.lang.startsWith('en'))
+      || null;
+}
+
+function speakTime(onDone) {
+  if (!window.speechSynthesis) { onDone(); return; }
+  speechSynthesis.cancel();
+  const go = () => {
+    const u = new SpeechSynthesisUtterance(buildTimeText());
+    u.rate = 0.80;    // slow, warm, unhurried — like a real radio host
+    u.pitch = 1.05;   // slightly warm female tone
+    u.volume = 1.0;
+    const v = pickFemaleVoice();
+    if (v) u.voice = v;
+    u.onend = onDone; u.onerror = onDone;
+    speechSynthesis.speak(u);
+  };
+  speechSynthesis.getVoices().length === 0
+    ? (speechSynthesis.onvoiceschanged = () => { speechSynthesis.onvoiceschanged=null; go(); })
+    : go();
+}
+
+// ─── Engine: advance state machine ─────────────────
+function advance() {
+  if (!E.playing || songs.length === 0) return;
+  if (E.phase !== 'song') return;
+  E.songCount++;
+
+  if (E.songCount >= SONGS_BEFORE_BREAK) {
+    E.songCount = 0;
+
+    const doTimeCheck = () => {
+      E.phase = 'tts';
+      setNowPlaying('Time Check', null, 'Power Love FM');
+      speakTime(() => {
+        E.phase = 'song';
+        nextSong(url => crossfadeTo(url, advance), true);
+        attachTimeupdate(aEl(), advance);
+      });
+    };
+
+    if (jingles.length > 0) {
+      const j = jingles[Math.floor(Math.random() * jingles.length)];
+      E.phase = 'jingle';
+      setNowPlaying(j.title, null, 'Station ID');
+      crossfadeTo(getUrl(j), doTimeCheck);
+    } else {
+      doTimeCheck();
+    }
+  } else {
+    nextSong(url => crossfadeTo(url, advance), false);
+    attachTimeupdate(bEl(), advance);
+  }
+}
+
+function nextSong(play, keepIdx) {
+  if (!keepIdx) E.songIdx = (E.songIdx + 1) % songs.length;
+  const s = songs[E.songIdx];
+  setNowPlaying(s.title, s.artist, null);
+  renderPlaylist();
+  play(getUrl(s));
+}
+
+// ─── Toggle play ────────────────────────────────────
+function togglePlay() {
+  initAudio();
+  if (E.playing) {
+    aEl() && aEl().pause();
+    bEl() && bEl().pause();
+    window.speechSynthesis && speechSynthesis.pause();
+    E.playing = false;
+    setPlayBtn(false);
+    return;
+  }
+  E.playing = true;
+  setPlayBtn(true);
+  if (ctx.state === 'suspended') ctx.resume();
+
+  // Resume paused audio
+  if (aEl().src && aEl().paused) {
+    aEl().play().catch(()=>{});
+    speechSynthesis.resume && speechSynthesis.resume();
+    return;
+  }
+
+  if (songs.length === 0) { toast('No songs yet — open Admin to upload!'); E.playing=false; setPlayBtn(false); return; }
+
+  E.songIdx = 0; E.songCount = 0; E.phase = 'song';
+  const s = songs[0];
+  setNowPlaying(s.title, s.artist, null);
+  renderPlaylist();
+  playDirect(getUrl(s), advance);
+}
+
+// ─── Keep playing on tab switch ─────────────────────
+document.addEventListener('visibilitychange', () => {
+  if (!E.playing) return;
+  if (ctx && ctx.state === 'suspended') ctx.resume();
+  if (aEl() && aEl().paused) aEl().play().catch(()=>{});
+}, true);
+window.addEventListener('blur', () => {
+  if (!E.playing || !ctx) return;
+  if (ctx.state === 'suspended') ctx.resume();
+});
+
+// ─── UI helpers ─────────────────────────────────────
+function setNowPlaying(title, artist, status) {
+  document.getElementById('trackTitle').textContent  = title  || 'Ready to broadcast';
+  document.getElementById('trackArtist').textContent = artist || '';
+  document.getElementById('trackStatus').textContent = status || '';
+  document.getElementById('nowPlaying').classList.toggle('on-air', !!title);
+}
+function setPlayBtn(on) {
+  const b = document.getElementById('playBtn');
+  b.innerHTML   = on ? '&#9646;&#9646;' : '&#9654;';
+  b.className   = on ? 'playing' : 'idle';
+}
+function renderPlaylist() {
+  const box = document.getElementById('plBox');
+  document.getElementById('plLabel').textContent =
+    'Playlist \u2014 ' + songs.length + ' song' + (songs.length!==1?'s':'');
+  if (!songs.length) {
+    box.innerHTML = '<div class="pl-empty">No songs yet. Open Admin to upload.</div>';
+    return;
+  }
+  box.innerHTML = songs.map((s,i) => {
+    const active = E.playing && E.phase==='song' && i===E.songIdx;
+    return '<div class="pl-item' + (active?' active':'') + '" id="pi-'+s.id+'">'
+      + '<div><div class="pl-title">'+esc(s.title)+'</div>'
+      + '<div class="pl-artist">'+esc(s.artist||'Unknown Artist')+'</div></div>'
+      + (active ? '<div class="pl-dot"></div>' : '') + '</div>';
+  }).join('');
+  if (E.playing && songs[E.songIdx]) {
+    const el = document.getElementById('pi-'+songs[E.songIdx].id);
+    el && el.scrollIntoView({ behavior:'smooth', block:'nearest' });
+  }
+}
+function renderAdminLists() {
+  document.getElementById('jBadge').textContent = jingles.length + ' / 4';
+  const sl = document.getElementById('songList');
+  sl.innerHTML = songs.length ? songs.map(s =>
+    '<div class="track-row"><div class="track-info">'
+    + '<div class="t-title">'+esc(s.title)+'</div>'
+    + '<div class="t-sub">'+esc(s.artist||'Unknown Artist')+'</div></div>'
+    + '<button class="del-btn" onclick="delSong('+s.id+')" title="Delete">&#128465;</button></div>'
+  ).join('') : '<div class="empty-note">No songs in library.</div>';
+
+  const jl = document.getElementById('jingleList');
+  jl.innerHTML = jingles.length ? jingles.map(j =>
+    '<div class="track-row"><div class="track-info">'
+    + '<div class="t-title">'+esc(j.title)+'</div></div>'
+    + '<button class="del-btn" onclick="delJingle('+j.id+')" title="Delete">&#128465;</button></div>'
+  ).join('') : '<div class="empty-note">No jingles uploaded.</div>';
+}
+function esc(s){ return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }
+function toast(msg, dur=3000) {
+  const t=document.createElement('div'); t.className='toast'; t.textContent=msg;
+  document.body.appendChild(t); setTimeout(()=>t.remove(), dur);
+}
+function openAdmin()  { document.getElementById('admin').classList.add('open'); renderAdminLists(); }
+function closeAdmin() { document.getElementById('admin').classList.remove('open'); }
+
+// ─── Upload ─────────────────────────────────────────
+function withProgress(prog, fill, btn, label, task) {
+  prog.style.display='block'; btn.disabled=true; btn.textContent=label;
+  task(p => fill.style.width=p+'%').then(() => {
+    prog.style.display='none'; fill.style.width='0';
+    btn.disabled=false; btn.textContent=btn.dataset.label;
+  });
+}
+
+async function uploadSong() {
+  const title  = document.getElementById('sTitle').value.trim();
+  const artist = document.getElementById('sArtist').value.trim();
+  const file   = document.getElementById('sFile').files[0];
+  if (!title||!file) { toast('Title and audio file are required.'); return; }
+  const btn=document.getElementById('sBtn'), prog=document.getElementById('sProg'), fill=document.getElementById('sFill');
+  btn.dataset.label='Upload Song'; btn.disabled=true; btn.textContent='Uploading…'; prog.style.display='block';
+  const buf = await readFile(file, p => fill.style.width=p+'%');
+  await dbAdd('songs', { title, artist:artist||'', type:file.type, data:buf });
+  songs = await dbAll('songs');
+  renderPlaylist(); renderAdminLists();
+  document.getElementById('sTitle').value='';
+  document.getElementById('sArtist').value='';
+  document.getElementById('sFile').value='';
+  btn.disabled=false; btn.textContent='Upload Song';
+  prog.style.display='none'; fill.style.width='0';
+  toast('Song uploaded!');
+}
+
+async function uploadJingle() {
+  if (jingles.length>=MAX_JINGLES) { toast('Maximum '+MAX_JINGLES+' jingles allowed.'); return; }
+  const title=document.getElementById('jTitle').value.trim();
+  const file=document.getElementById('jFile').files[0];
+  if (!title||!file) { toast('Title and audio file are required.'); return; }
+  const btn=document.getElementById('jBtn'), prog=document.getElementById('jProg'), fill=document.getElementById('jFill');
+  btn.dataset.label='Upload Jingle'; btn.disabled=true; btn.textContent='Uploading…'; prog.style.display='block';
+  const buf = await readFile(file, p => fill.style.width=p+'%');
+  await dbAdd('jingles', { title, type:file.type, data:buf });
+  jingles = await dbAll('jingles');
+  renderAdminLists();
+  document.getElementById('jTitle').value='';
+  document.getElementById('jFile').value='';
+  btn.disabled=false; btn.textContent='Upload Jingle';
+  prog.style.display='none'; fill.style.width='0';
+  toast('Jingle uploaded!');
+}
+
+function readFile(file, onProgress) {
+  return new Promise((res,rej) => {
+    const r=new FileReader();
+    r.onprogress = e => e.lengthComputable && onProgress(Math.round(e.loaded/e.total*100));
+    r.onload  = e => res(e.target.result);
+    r.onerror = e => rej(e);
+    r.readAsArrayBuffer(file);
+  });
+}
+
+async function delSong(id) {
+  if (!confirm('Delete this song?')) return;
+  freeUrl(id);
+  await dbDel('songs', id);
+  songs = await dbAll('songs');
+  renderPlaylist(); renderAdminLists();
+  toast('Song deleted.');
+}
+async function delJingle(id) {
+  if (!confirm('Delete this jingle?')) return;
+  freeUrl(id);
+  await dbDel('jingles', id);
+  jingles = await dbAll('jingles');
+  renderAdminLists();
+  toast('Jingle deleted.');
+}
+
+// ─── Download self ──────────────────────────────────
+function downloadSelf() {
+  const html = '<!DOCTYPE html>' + document.documentElement.outerHTML;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([html],{type:'text/html'}));
+  a.download = 'power-love-radio.html';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 3000);
+}
+
+// ─── Boot ───────────────────────────────────────────
+(async () => {
+  db      = await openDb();
+  songs   = await dbAll('songs');
+  jingles = await dbAll('jingles');
+  renderPlaylist();
+  // Preload voices for TTS
+  if (window.speechSynthesis) speechSynthesis.getVoices();
+})();
+</script>
+</body>
+</html>

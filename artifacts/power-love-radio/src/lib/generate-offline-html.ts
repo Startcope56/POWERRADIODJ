@@ -337,22 +337,44 @@ function getTimeText() {
   const now = new Date();
   const h = now.getHours(); const m = now.getMinutes();
   const h12 = h % 12 || 12;
-  const ampm = h < 12 ? 'A M' : 'P M';
-  const mins = m === 0 ? 'on the dot' : m + ' minute' + (m!==1?'s':'') + ' past';
-  return 'Power Love FM. Time check. The time is ' + h12 + ' ' + mins + ', ' + ampm + '. Stay tuned for more love songs.';
+  const ampm = h < 12 ? 'in the morning' : h < 17 ? 'in the afternoon' : 'in the evening';
+  let timePhrase;
+  if (m === 0)       timePhrase = h12 + " o'clock";
+  else if (m === 15) timePhrase = 'quarter past ' + h12;
+  else if (m === 30) timePhrase = 'half past ' + h12;
+  else if (m === 45) timePhrase = 'quarter to ' + ((h12 % 12) + 1);
+  else               timePhrase = h12 + ':' + (m < 10 ? '0' + m : m);
+  return 'This is Power Love FM. ' +
+         'Time check. ' +
+         'It is now, ' + timePhrase + ', ' + ampm + '. ' +
+         'Thank you for staying with us. ' +
+         'More beautiful love songs, coming up next. ' +
+         'This is Power Love FM, where every song is for you.';
+}
+
+function pickFemaleVoice() {
+  const voices = speechSynthesis.getVoices();
+  const names = ['samantha','karen','victoria','fiona','allison','ava','serena','moira','zoe','tessa','susan','google us english','microsoft zira','microsoft hazel'];
+  for (const n of names) {
+    const v = voices.find(v => v.name.toLowerCase().includes(n));
+    if (v) return v;
+  }
+  return voices.find(v => v.lang.startsWith('en-')) || voices.find(v => v.lang.startsWith('en')) || null;
 }
 
 function speakTime(onDone) {
   if (!window.speechSynthesis) { onDone(); return; }
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(getTimeText());
-  u.rate = 0.88; u.pitch = 1.15; u.volume = 1;
-  const voices = speechSynthesis.getVoices();
-  const fem = voices.find(v => /samantha|karen|victoria|fiona|allison|ava|serena|moira|zoe|tessa/i.test(v.name))
-           || voices.find(v => v.lang.startsWith('en'));
-  if (fem) u.voice = fem;
-  u.onend = onDone; u.onerror = onDone;
-  speechSynthesis.speak(u);
+  const doSpeak = () => {
+    const u = new SpeechSynthesisUtterance(getTimeText());
+    u.rate = 0.80; u.pitch = 1.05; u.volume = 1;
+    const v = pickFemaleVoice(); if (v) u.voice = v;
+    u.onend = onDone; u.onerror = onDone;
+    speechSynthesis.speak(u);
+  };
+  if (speechSynthesis.getVoices().length === 0) {
+    speechSynthesis.onvoiceschanged = () => { speechSynthesis.onvoiceschanged = null; doSpeak(); };
+  } else { doSpeak(); }
 }
 
 // ───────────────────────── ENGINE ────────────────────────────────────────────

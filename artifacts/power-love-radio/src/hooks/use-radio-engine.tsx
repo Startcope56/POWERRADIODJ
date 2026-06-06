@@ -54,52 +54,72 @@ function buildTimeCheckText(): string {
   const h = now.getHours();
   const m = now.getMinutes();
   const hour12 = h % 12 || 12;
-  const ampm = h < 12 ? "A M" : "P M";
-  const minText =
-    m === 0
-      ? "on the dot"
-      : `${m} minute${m !== 1 ? "s" : ""} past`;
-  return `Power Love FM. Time check. The time is ${hour12} ${minText}, ${ampm}. Sit back and enjoy more love songs.`;
+  const ampm = h < 12 ? "in the morning" : h < 17 ? "in the afternoon" : "in the evening";
+
+  let timePhrase: string;
+  if (m === 0) {
+    timePhrase = `${hour12} o'clock`;
+  } else if (m === 15) {
+    timePhrase = `quarter past ${hour12}`;
+  } else if (m === 30) {
+    timePhrase = `half past ${hour12}`;
+  } else if (m === 45) {
+    const next = (hour12 % 12) + 1;
+    timePhrase = `quarter to ${next}`;
+  } else {
+    timePhrase = `${hour12}:${m < 10 ? "0" + m : m}`;
+  }
+
+  return (
+    `This is Power Love FM. ` +
+    `Time check. ` +
+    `It is now, ${timePhrase}, ${ampm}. ` +
+    `Thank you for staying with us. ` +
+    `More beautiful love songs, coming up next. ` +
+    `This is Power Love FM, where every song is for you.`
+  );
+}
+
+function pickFemaleVoice(): SpeechSynthesisVoice | null {
+  const voices = window.speechSynthesis.getVoices();
+  // Priority: known warm female English voices
+  const priority = [
+    "samantha", "karen", "victoria", "fiona", "allison",
+    "ava", "serena", "moira", "zoe", "tessa", "susan",
+    "google us english", "microsoft zira", "microsoft hazel",
+  ];
+  for (const name of priority) {
+    const v = voices.find((v) => v.name.toLowerCase().includes(name));
+    if (v) return v;
+  }
+  // Fallback: any English voice
+  return voices.find((v) => v.lang.startsWith("en-")) || voices.find((v) => v.lang.startsWith("en")) || null;
 }
 
 function speakTimeCheck(onDone: () => void): void {
-  if (!window.speechSynthesis) {
-    onDone();
-    return;
-  }
+  if (!window.speechSynthesis) { onDone(); return; }
   window.speechSynthesis.cancel();
-  const text = buildTimeCheckText();
-  const utter = new SpeechSynthesisUtterance(text);
-  utter.rate = 0.88;
-  utter.pitch = 1.15;
-  utter.volume = 1.0;
-  const trySpeak = () => {
-    const voices = window.speechSynthesis.getVoices();
-    const femaleVoice =
-      voices.find((v) =>
-        /samantha|karen|victoria|fiona|allison|ava|serena|moira|zoe|tessa/i.test(
-          v.name
-        )
-      ) ||
-      voices.find(
-        (v) =>
-          v.lang.startsWith("en") &&
-          /female|woman|girl/i.test(v.name)
-      ) ||
-      voices.find((v) => v.lang.startsWith("en")) ||
-      null;
-    if (femaleVoice) utter.voice = femaleVoice;
-    utter.onend = onDone;
+
+  const doSpeak = () => {
+    const text = buildTimeCheckText();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.rate   = 0.80;   // slow, warm, unhurried
+    utter.pitch  = 1.05;   // slightly warm
+    utter.volume = 1.0;
+    const voice = pickFemaleVoice();
+    if (voice) utter.voice = voice;
+    utter.onend  = onDone;
     utter.onerror = onDone;
     window.speechSynthesis.speak(utter);
   };
+
   if (window.speechSynthesis.getVoices().length === 0) {
     window.speechSynthesis.onvoiceschanged = () => {
       window.speechSynthesis.onvoiceschanged = null;
-      trySpeak();
+      doSpeak();
     };
   } else {
-    trySpeak();
+    doSpeak();
   }
 }
 

@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "PM8Lm_VsSOrLWhteIDz1n"
+uri = "file://power-love-radio.html.gz"
+type = "unspecified"
+title = "power-love-radio.html (extract to use)"
