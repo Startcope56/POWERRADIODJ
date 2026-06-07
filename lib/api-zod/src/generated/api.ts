@@ -60,7 +60,7 @@ export const DeleteSongResponse = zod.object({
 
 
 /**
- * @summary List all jingles (max 4)
+ * @summary List all jingles
  */
 export const ListJinglesResponseItem = zod.object({
   "id": zod.number(),
@@ -94,6 +94,51 @@ export const DeleteJingleParams = zod.object({
 })
 
 export const DeleteJingleResponse = zod.object({
+  "message": zod.string()
+})
+
+
+/**
+ * @summary List all saved library songs
+ */
+export const ListLibrarySongsResponseItem = zod.object({
+  "id": zod.number(),
+  "title": zod.string(),
+  "artist": zod.string().nullish(),
+  "artworkUrl": zod.string().nullish(),
+  "previewUrl": zod.string(),
+  "durationMs": zod.number().nullish(),
+  "source": zod.string(),
+  "createdAt": zod.string()
+})
+export const ListLibrarySongsResponse = zod.array(ListLibrarySongsResponseItem)
+
+
+/**
+ * @summary Save a song to library
+ */
+
+
+
+
+export const AddLibrarySongBody = zod.object({
+  "title": zod.string().min(1),
+  "artist": zod.string().optional(),
+  "artworkUrl": zod.string().optional(),
+  "previewUrl": zod.string().min(1),
+  "durationMs": zod.number().optional(),
+  "source": zod.string().optional()
+})
+
+
+/**
+ * @summary Remove a song from library
+ */
+export const DeleteLibrarySongParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const DeleteLibrarySongResponse = zod.object({
   "message": zod.string()
 })
 

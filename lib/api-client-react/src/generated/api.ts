@@ -24,6 +24,8 @@ import type {
   HealthStatus,
   Jingle,
   JingleInput,
+  LibrarySong,
+  LibrarySongInput,
   Song,
   SongInput,
   SuccessMessage,
@@ -349,7 +351,7 @@ export const getListJinglesUrl = () => {
 }
 
 /**
- * @summary List all jingles (max 4)
+ * @summary List all jingles
  */
 export const listJingles = async ( options?: RequestInit): Promise<Jingle[]> => {
 
@@ -396,7 +398,7 @@ export type ListJinglesQueryError = ErrorType<unknown>
 
 
 /**
- * @summary List all jingles (max 4)
+ * @summary List all jingles
  */
 
 export function useListJingles<TData = Awaited<ReturnType<typeof listJingles>>, TError = ErrorType<unknown>>(
@@ -556,6 +558,224 @@ export const useDeleteJingle = <TError = ErrorType<ErrorEnvelope>,
         TContext
       > => {
       return useMutation(getDeleteJingleMutationOptions(options));
+    }
+
+export const getListLibrarySongsUrl = () => {
+
+
+
+
+  return `/api/library`
+}
+
+/**
+ * @summary List all saved library songs
+ */
+export const listLibrarySongs = async ( options?: RequestInit): Promise<LibrarySong[]> => {
+
+  return customFetch<LibrarySong[]>(getListLibrarySongsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListLibrarySongsQueryKey = () => {
+    return [
+    `/api/library`
+    ] as const;
+    }
+
+
+export const getListLibrarySongsQueryOptions = <TData = Awaited<ReturnType<typeof listLibrarySongs>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listLibrarySongs>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListLibrarySongsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listLibrarySongs>>> = ({ signal }) => listLibrarySongs({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listLibrarySongs>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListLibrarySongsQueryResult = NonNullable<Awaited<ReturnType<typeof listLibrarySongs>>>
+export type ListLibrarySongsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List all saved library songs
+ */
+
+export function useListLibrarySongs<TData = Awaited<ReturnType<typeof listLibrarySongs>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listLibrarySongs>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListLibrarySongsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getAddLibrarySongUrl = () => {
+
+
+
+
+  return `/api/library`
+}
+
+/**
+ * @summary Save a song to library
+ */
+export const addLibrarySong = async (librarySongInput: LibrarySongInput, options?: RequestInit): Promise<LibrarySong> => {
+
+  return customFetch<LibrarySong>(getAddLibrarySongUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      librarySongInput,)
+  }
+);}
+
+
+
+
+export const getAddLibrarySongMutationOptions = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addLibrarySong>>, TError,{data: BodyType<LibrarySongInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addLibrarySong>>, TError,{data: BodyType<LibrarySongInput>}, TContext> => {
+
+const mutationKey = ['addLibrarySong'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addLibrarySong>>, {data: BodyType<LibrarySongInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  addLibrarySong(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddLibrarySongMutationResult = NonNullable<Awaited<ReturnType<typeof addLibrarySong>>>
+    export type AddLibrarySongMutationBody = BodyType<LibrarySongInput>
+    export type AddLibrarySongMutationError = ErrorType<ErrorEnvelope>
+
+    /**
+ * @summary Save a song to library
+ */
+export const useAddLibrarySong = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addLibrarySong>>, TError,{data: BodyType<LibrarySongInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof addLibrarySong>>,
+        TError,
+        {data: BodyType<LibrarySongInput>},
+        TContext
+      > => {
+      return useMutation(getAddLibrarySongMutationOptions(options));
+    }
+
+export const getDeleteLibrarySongUrl = (id: number,) => {
+
+
+
+
+  return `/api/library/${id}`
+}
+
+/**
+ * @summary Remove a song from library
+ */
+export const deleteLibrarySong = async (id: number, options?: RequestInit): Promise<SuccessMessage> => {
+
+  return customFetch<SuccessMessage>(getDeleteLibrarySongUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+export const getDeleteLibrarySongMutationOptions = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteLibrarySong>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteLibrarySong>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['deleteLibrarySong'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteLibrarySong>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteLibrarySong(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteLibrarySongMutationResult = NonNullable<Awaited<ReturnType<typeof deleteLibrarySong>>>
+
+    export type DeleteLibrarySongMutationError = ErrorType<ErrorEnvelope>
+
+    /**
+ * @summary Remove a song from library
+ */
+export const useDeleteLibrarySong = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteLibrarySong>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteLibrarySong>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getDeleteLibrarySongMutationOptions(options));
     }
 
 export const getRequestUploadUrlUrl = () => {

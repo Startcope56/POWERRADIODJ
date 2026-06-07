@@ -9,10 +9,12 @@ import {
 import {
   useListSongs,
   useListJingles,
+  useListLibrarySongs,
   getListSongsQueryKey,
   getListJinglesQueryKey,
+  getListLibrarySongsQueryKey,
 } from "@workspace/api-client-react";
-import type { Song, Jingle } from "@workspace/api-client-react";
+import type { Song, Jingle, LibrarySong } from "@workspace/api-client-react";
 
 const SONGS_BEFORE_JINGLE = 3;
 const SONGS_BEFORE_TTS    = 5;
@@ -20,24 +22,42 @@ const CROSSFADE_SECS      = 4;
 
 type TrackPhase = "song" | "jingle" | "tts";
 
+export type UnifiedTrack = {
+  id: string;
+  title: string;
+  artist: string | null;
+  artworkUrl: string | null;
+  audioUrl: string;
+  source: "uploaded" | "library";
+};
+
 type DisplayState = {
   isPlaying: boolean;
   title: string;
   artist: string | null;
+  artworkUrl: string | null;
   type: TrackPhase;
-  songIndex: number;
+  trackIdx: number;
   songCount: number;
+  currentTime: number;
+  duration: number;
 };
 
 export type RadioEngineContextType = {
   isPlaying: boolean;
-  currentTrack: Song | Jingle | null;
-  currentTrackType: "song" | "jingle" | "tts" | null;
+  currentTrack: UnifiedTrack | null;
+  currentTrackType: TrackPhase | null;
   togglePlay: () => void;
   songs: Song[];
   jingles: Jingle[];
-  songIndex: number;
+  librarySongs: LibrarySong[];
+  playlist: UnifiedTrack[];
+  trackIdx: number;
   songCount: number;
+  currentTime: number;
+  duration: number;
+  isShuffle: boolean;
+  toggleShuffle: () => void;
   analyserRef: React.RefObject<AnalyserNode | null>;
   testTts: () => void;
   playJingleNow: (jingle: Jingle) => void;
@@ -53,33 +73,80 @@ function toAudioUrl(objectPath: string): string {
   return `/api/storage/objects/${objectPath.replace(/^\/objects\//, "").replace(/^\/+/, "")}`;
 }
 
+function buildUnifiedPlaylist(songs: Song[], librarySongs: LibrarySong[], shuffle: boolean): UnifiedTrack[] {
+  const tracks: UnifiedTrack[] = [
+    ...songs.map(s => ({
+      id: `song-${s.id}`,
+      title: s.title,
+      artist: s.artist ?? null,
+      artworkUrl: null,
+      audioUrl: toAudioUrl(s.objectPath),
+      source: "uploaded" as const,
+    })),
+    ...librarySongs.map(l => ({
+      id: `library-${l.id}`,
+      title: l.title,
+      artist: l.artist ?? null,
+      artworkUrl: l.artworkUrl ?? null,
+      audioUrl: l.previewUrl,
+      source: "library" as const,
+    })),
+  ];
+  if (shuffle && tracks.length > 1) {
+    for (let i = tracks.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [tracks[i], tracks[j]] = [tracks[j]!, tracks[i]!];
+    }
+  }
+  return tracks;
+}
+
+// ── Philippines time (UTC+8) ──────────────────────────────────────────────────
 function buildTagalogTimeCheck(): string {
   const now = new Date();
-  const h   = now.getHours();
-  const m   = now.getMinutes();
-  const h12 = h % 12 || 12;
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Manila",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(now);
+
+  const h  = parseInt(parts.find(p => p.type === "hour")?.value   ?? "0");
+  const m  = parseInt(parts.find(p => p.type === "minute")?.value ?? "0");
+  const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+
+  // Spanish-influenced Filipino broadcast hour names
+  const hourTag = [
+    "alas dose", "ala una", "alas dos", "alas tres", "alas kwatro",
+    "alas singko", "alas sais", "alas siyete", "alas otso",
+    "alas nwebe", "alas diyez", "alas onse", "alas dose",
+  ];
+  const hourName = hourTag[h12] ?? "alas dose";
 
   let period: string;
-  if      (h < 5)    period = "ng madaling araw";
-  else if (h < 12)   period = "ng umaga";
-  else if (h === 12) period = "ng tanghali";
-  else if (h < 18)   period = "ng hapon";
-  else               period = "ng gabi";
+  if      (h === 0)       period = "ng hatinggabi";
+  else if (h < 5)         period = "ng madaling araw";
+  else if (h < 12)        period = "ng umaga";
+  else if (h === 12)      period = "ng tanghali";
+  else if (h < 19)        period = "ng hapon";
+  else                    period = "ng gabi";
 
-  let timeStr: string;
-  if      (m === 0)  timeStr = `ika-${h12}`;
-  else if (m === 15) timeStr = `ika-${h12} at labinlima minuto`;
-  else if (m === 30) timeStr = `ika-${h12} at kalahati`;
-  else if (m === 45) timeStr = `ika-${h12} at apatnaput limang minuto`;
-  else               timeStr = `ika-${h12} at ${m} minuto`;
+  let minStr = "";
+  if      (m === 0)  minStr = "en punto ";
+  else if (m === 15) minStr = "kinse ";
+  else if (m === 30) minStr = "y medya ";
+  else if (m === 45) minStr = "menos kinse ";
+  else               minStr = `at ${m} minuto `;
+
+  const timeLabel = h === 0 && m === 0
+    ? "hatinggabi na"
+    : `${hourName} ${minStr}${period}`;
 
   return (
-    `Ito ang Power Love FM. ` +
-    `Time check. ` +
-    `Ngayon ay ${timeStr} ${period}. ` +
-    `Salamat po sa inyong pakikinig. ` +
-    `Marami pa kaming magagandang kanta ng pag-ibig para sa inyo. ` +
-    `Ito ang Power Love FM, para sa bawat puso.`
+    `Time check. ${timeLabel}. ` +
+    `Nandito pa rin kayo sa Power Love FM. ` +
+    `Maraming salamat at patuloy kayong nakikinig. ` +
+    `Ito ang inyong istasyon ng pag-ibig.`
   );
 }
 
@@ -92,9 +159,9 @@ function pickTagalogVoice(): SpeechSynthesisVoice | null {
   );
   if (fil) return fil;
   const priority = [
-    "samantha","karen","victoria","fiona","allison","ava",
-    "serena","moira","zoe","tessa",
-    "google us english","microsoft zira","microsoft hazel",
+    "samantha", "karen", "victoria", "fiona", "allison", "ava",
+    "serena", "moira", "zoe", "tessa",
+    "google us english", "microsoft zira", "microsoft hazel",
   ];
   for (const name of priority) {
     const v = voices.find(vx => vx.name.toLowerCase().includes(name));
@@ -107,14 +174,14 @@ function speakTimeCheck(onDone: () => void): void {
   if (!window.speechSynthesis) { onDone(); return; }
   window.speechSynthesis.cancel();
   const doSpeak = () => {
-    const utter = new SpeechSynthesisUtterance(buildTagalogTimeCheck());
-    utter.rate   = 0.82;
-    utter.pitch  = 1.05;
-    utter.volume = 1.0;
-    utter.lang   = "fil-PH";
+    const utter     = new SpeechSynthesisUtterance(buildTagalogTimeCheck());
+    utter.rate      = 0.72;
+    utter.pitch     = 1.05;
+    utter.volume    = 1.0;
+    utter.lang      = "fil-PH";
     const voice = pickTagalogVoice();
     if (voice) utter.voice = voice;
-    utter.onend  = onDone;
+    utter.onend   = onDone;
     utter.onerror = onDone;
     window.speechSynthesis.speak(utter);
   };
@@ -129,27 +196,47 @@ function speakTimeCheck(onDone: () => void): void {
 }
 
 export function RadioEngineProvider({ children }: { children: React.ReactNode }) {
-  const { data: songs   = [] } = useListSongs(  { query: { queryKey: getListSongsQueryKey()   } });
-  const { data: jingles = [] } = useListJingles({ query: { queryKey: getListJinglesQueryKey() } });
+  const { data: songs        = [] } = useListSongs(       { query: { queryKey: getListSongsQueryKey()        } });
+  const { data: jingles      = [] } = useListJingles(     { query: { queryKey: getListJinglesQueryKey()      } });
+  const { data: librarySongs = [] } = useListLibrarySongs({ query: { queryKey: getListLibrarySongsQueryKey() } });
 
+  const [isShuffle, setIsShuffle] = useState(false);
   const [display, setDisplay] = useState<DisplayState>({
-    isPlaying: false, title: "", artist: null,
-    type: "song", songIndex: 0, songCount: 0,
+    isPlaying: false, title: "", artist: null, artworkUrl: null,
+    type: "song", trackIdx: 0, songCount: 0,
+    currentTime: 0, duration: 0,
   });
 
+  const playlistRef = useRef<UnifiedTrack[]>([]);
   const eng = useRef({
-    songs:      [] as Song[],
-    jingles:    [] as Jingle[],
-    songIndex:  0,
-    songCount:  0,
-    phase:      "song" as TrackPhase,
-    isPlaying:  false,
-    crossfading:false,
-    activeSlot: "a" as "a" | "b",
+    songs:        [] as Song[],
+    jingles:      [] as Jingle[],
+    librarySongs: [] as LibrarySong[],
+    playlist:     [] as UnifiedTrack[],
+    trackIdx:     0,
+    songCount:    0,
+    phase:        "song" as TrackPhase,
+    isPlaying:    false,
+    crossfading:  false,
+    activeSlot:   "a" as "a" | "b",
+    isShuffle:    false,
   });
 
-  useEffect(() => { eng.current.songs   = songs;   }, [songs]);
-  useEffect(() => { eng.current.jingles = jingles; }, [jingles]);
+  useEffect(() => { eng.current.songs        = songs;        }, [songs]);
+  useEffect(() => { eng.current.jingles      = jingles;      }, [jingles]);
+  useEffect(() => { eng.current.librarySongs = librarySongs; }, [librarySongs]);
+  useEffect(() => { eng.current.isShuffle    = isShuffle;    }, [isShuffle]);
+
+  // Rebuild playlist whenever songs/library/shuffle changes
+  useEffect(() => {
+    const newPlaylist = buildUnifiedPlaylist(songs, librarySongs, isShuffle);
+    eng.current.playlist = newPlaylist;
+    playlistRef.current  = newPlaylist;
+    // Reset index if it's out of bounds
+    if (eng.current.trackIdx >= newPlaylist.length) {
+      eng.current.trackIdx = 0;
+    }
+  }, [songs, librarySongs, isShuffle]);
 
   const ctx          = useRef<AudioContext | null>(null);
   const analyserRef  = useRef<AnalyserNode | null>(null);
@@ -162,6 +249,7 @@ export function RadioEngineProvider({ children }: { children: React.ReactNode })
   const elA          = useRef<HTMLAudioElement | null>(null);
   const elB          = useRef<HTMLAudioElement | null>(null);
   const xfadeTimer   = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const progressRaf  = useRef<number>(0);
 
   const activeEl    = () => eng.current.activeSlot === "a" ? elA.current! : elB.current!;
   const inactiveEl  = () => eng.current.activeSlot === "a" ? elB.current! : elA.current!;
@@ -217,6 +305,25 @@ export function RadioEngineProvider({ children }: { children: React.ReactNode })
     elA.current = a;    elB.current = b;
   }, []);
 
+  // Progress RAF
+  const startProgressRaf = useCallback(() => {
+    cancelAnimationFrame(progressRaf.current);
+    const tick = () => {
+      const el = elA.current && !elA.current.paused ? elA.current
+               : elB.current && !elB.current.paused ? elB.current
+               : null;
+      if (el) {
+        setDisplay(d => ({
+          ...d,
+          currentTime: isFinite(el.currentTime) ? el.currentTime : 0,
+          duration:    isFinite(el.duration)    ? el.duration    : 0,
+        }));
+      }
+      progressRaf.current = requestAnimationFrame(tick);
+    };
+    progressRaf.current = requestAnimationFrame(tick);
+  }, []);
+
   const crossfadeTo = useCallback((url: string, onEnd: () => void) => {
     if (!ctx.current) return;
     if (ctx.current.state === "suspended") ctx.current.resume();
@@ -255,45 +362,49 @@ export function RadioEngineProvider({ children }: { children: React.ReactNode })
 
   const advanceAndPlay = useCallback(() => {
     const e = eng.current;
-    if (!e.isPlaying || e.songs.length === 0) return;
+    if (!e.isPlaying || e.playlist.length === 0) return;
 
     e.songCount++;
     setDisplay(d => ({ ...d, songCount: e.songCount }));
 
-    const goNextSong = () => {
-      e.songIndex = (e.songIndex + 1) % e.songs.length;
-      const song = e.songs[e.songIndex];
-      setDisplay(d => ({ ...d, title: song.title, artist: song.artist ?? null, type: "song", songIndex: e.songIndex, songCount: e.songCount }));
-      crossfadeTo(toAudioUrl(song.objectPath), advanceAndPlay);
-      const el = inactiveEl();
-      el.addEventListener("timeupdate", function handler() {
-        if (!e.crossfading && el.duration > 0 && el.duration - el.currentTime <= CROSSFADE_SECS + 0.5 && e.phase === "song" && e.isPlaying) {
-          el.removeEventListener("timeupdate", handler);
-          advanceAndPlay();
-        }
-      });
+    const goNextTrack = () => {
+      e.trackIdx = (e.trackIdx + 1) % e.playlist.length;
+      // If we wrapped around and shuffle is on, reshuffle
+      if (e.trackIdx === 0 && e.isShuffle && e.playlist.length > 1) {
+        const reshuffled = buildUnifiedPlaylist(e.songs, e.librarySongs, true);
+        e.playlist = reshuffled;
+        playlistRef.current = reshuffled;
+      }
+      const track = e.playlist[e.trackIdx]!;
+      setDisplay(d => ({
+        ...d, title: track.title, artist: track.artist,
+        artworkUrl: track.artworkUrl, type: "song", trackIdx: e.trackIdx, songCount: e.songCount,
+      }));
+      crossfadeTo(track.audioUrl, advanceAndPlay);
     };
 
     if (e.songCount >= SONGS_BEFORE_TTS) {
       e.songCount = 0; e.phase = "tts";
-      setDisplay(d => ({ ...d, title: "Time Check", artist: null, type: "tts", songCount: 0 }));
-      speakTimeCheck(() => { e.phase = "song"; goNextSong(); });
+      setDisplay(d => ({ ...d, title: "Time Check", artist: null, artworkUrl: null, type: "tts", songCount: 0 }));
+      speakTimeCheck(() => { e.phase = "song"; goNextTrack(); });
 
     } else if (e.songCount === SONGS_BEFORE_JINGLE && e.jingles.length > 0) {
-      const j = e.jingles[Math.floor(Math.random() * e.jingles.length)];
+      const j = e.jingles[Math.floor(Math.random() * e.jingles.length)]!;
       e.phase = "jingle";
-      setDisplay(d => ({ ...d, title: j.title, artist: null, type: "jingle" }));
-      crossfadeTo(toAudioUrl(j.objectPath), () => { e.phase = "song"; goNextSong(); });
+      setDisplay(d => ({ ...d, title: j.title, artist: null, artworkUrl: null, type: "jingle" }));
+      crossfadeTo(toAudioUrl(j.objectPath), () => { e.phase = "song"; goNextTrack(); });
 
     } else {
-      goNextSong();
+      goNextTrack();
     }
   }, [crossfadeTo]);
 
   const attachTimeupdate = useCallback(() => {
     const el = activeEl();
     const handler = () => {
-      if (!eng.current.crossfading && el.duration > 0 && el.duration - el.currentTime <= CROSSFADE_SECS + 0.5 && eng.current.phase === "song" && eng.current.isPlaying) {
+      const e = eng.current;
+      if (!e.crossfading && el.duration > 0 && el.duration - el.currentTime <= CROSSFADE_SECS + 0.5
+          && e.phase === "song" && e.isPlaying) {
         advanceAndPlay();
       }
     };
@@ -308,22 +419,28 @@ export function RadioEngineProvider({ children }: { children: React.ReactNode })
     if (e.isPlaying) {
       activeEl()?.pause(); inactiveEl()?.pause();
       window.speechSynthesis?.pause();
+      cancelAnimationFrame(progressRaf.current);
       e.isPlaying = false;
       setDisplay(d => ({ ...d, isPlaying: false }));
     } else {
       e.isPlaying = true;
       setDisplay(d => ({ ...d, isPlaying: true }));
       if (ctx.current?.state === "suspended") ctx.current.resume();
+      startProgressRaf();
       if (activeEl()?.src && activeEl()?.paused) {
         activeEl().play().catch(() => {}); window.speechSynthesis?.resume(); return;
       }
-      if (e.songs.length === 0) return;
-      const song = e.songs[e.songIndex];
-      setDisplay(d => ({ ...d, title: song.title, artist: song.artist ?? null, type: "song", songIndex: e.songIndex, isPlaying: true }));
-      playDirect(toAudioUrl(song.objectPath), advanceAndPlay);
+      if (e.playlist.length === 0) return;
+      const track = e.playlist[e.trackIdx]!;
+      setDisplay(d => ({ ...d, title: track.title, artist: track.artist, artworkUrl: track.artworkUrl, type: "song", trackIdx: e.trackIdx, isPlaying: true }));
+      playDirect(track.audioUrl, advanceAndPlay);
       attachTimeupdate();
     }
-  }, [initAudio, playDirect, advanceAndPlay, attachTimeupdate]);
+  }, [initAudio, playDirect, advanceAndPlay, attachTimeupdate, startProgressRaf]);
+
+  const toggleShuffle = useCallback(() => {
+    setIsShuffle(prev => !prev);
+  }, []);
 
   const testTts = useCallback(() => {
     initAudio();
@@ -337,28 +454,29 @@ export function RadioEngineProvider({ children }: { children: React.ReactNode })
     if (ctx.current.state === "suspended") ctx.current.resume();
     const e = eng.current;
     e.phase = "jingle";
-    setDisplay(d => ({ ...d, title: jingle.title, artist: null, type: "jingle" }));
+    setDisplay(d => ({ ...d, title: jingle.title, artist: null, artworkUrl: null, type: "jingle" }));
     crossfadeTo(toAudioUrl(jingle.objectPath), () => {
       e.phase = "song";
-      if (e.isPlaying && e.songs.length > 0) {
-        const song = e.songs[e.songIndex];
-        setDisplay(d => ({ ...d, title: song.title, artist: song.artist ?? null, type: "song" }));
-        crossfadeTo(toAudioUrl(song.objectPath), advanceAndPlay);
+      if (e.isPlaying && e.playlist.length > 0) {
+        const track = e.playlist[e.trackIdx]!;
+        setDisplay(d => ({ ...d, title: track.title, artist: track.artist, artworkUrl: track.artworkUrl, type: "song" }));
+        crossfadeTo(track.audioUrl, advanceAndPlay);
         attachTimeupdate();
       }
     });
   }, [initAudio, crossfadeTo, advanceAndPlay, attachTimeupdate]);
 
-  const setVolume    = useCallback((v: number) => { if (masterGain.current) masterGain.current.gain.value = Math.max(0, Math.min(2, v)); }, []);
-  const setBassGain  = useCallback((db: number) => { if (bassFilter.current)   bassFilter.current.gain.value   = db; }, []);
-  const setMidGain   = useCallback((db: number) => { if (midFilter.current)    midFilter.current.gain.value    = db; }, []);
-  const setTrebleGain= useCallback((db: number) => { if (trebleFilter.current) trebleFilter.current.gain.value = db; }, []);
+  const setVolume     = useCallback((v: number) => { if (masterGain.current) masterGain.current.gain.value = Math.max(0, Math.min(2, v)); }, []);
+  const setBassGain   = useCallback((db: number) => { if (bassFilter.current)   bassFilter.current.gain.value   = db; }, []);
+  const setMidGain    = useCallback((db: number) => { if (midFilter.current)    midFilter.current.gain.value    = db; }, []);
+  const setTrebleGain = useCallback((db: number) => { if (trebleFilter.current) trebleFilter.current.gain.value = db; }, []);
 
+  // Keep audio running on tab switch
   useEffect(() => {
     const keepPlaying = () => {
       if (!eng.current.isPlaying) return;
       if (ctx.current?.state === "suspended") ctx.current.resume();
-      if (activeEl()?.paused) activeEl()?.play().catch(() => {});
+      if (activeEl()?.paused && eng.current.phase === "song") activeEl()?.play().catch(() => {});
     };
     document.addEventListener("visibilitychange", keepPlaying);
     document.addEventListener("webkitvisibilitychange", keepPlaying);
@@ -368,30 +486,30 @@ export function RadioEngineProvider({ children }: { children: React.ReactNode })
     };
   }, []);
 
+  // Auto-start first track when playlist becomes available
   useEffect(() => {
-    if (eng.current.isPlaying && songs.length > 0 && !activeEl()?.src) {
-      const song = songs[0];
-      eng.current.songIndex = 0;
-      setDisplay(d => ({ ...d, title: song.title, artist: song.artist ?? null, type: "song", songIndex: 0 }));
+    if (eng.current.isPlaying && eng.current.playlist.length > 0 && !activeEl()?.src) {
+      const track = eng.current.playlist[0]!;
+      eng.current.trackIdx = 0;
+      setDisplay(d => ({ ...d, title: track.title, artist: track.artist, artworkUrl: track.artworkUrl, type: "song", trackIdx: 0 }));
       if (ctx.current?.state === "suspended") ctx.current.resume();
-      playDirect(toAudioUrl(song.objectPath), advanceAndPlay);
+      playDirect(track.audioUrl, advanceAndPlay);
       attachTimeupdate();
     }
-  }, [songs, playDirect, advanceAndPlay, attachTimeupdate]);
+  }, [songs, librarySongs, playDirect, advanceAndPlay, attachTimeupdate]);
 
-  const currentTrack: Song | Jingle | null =
-    display.type === "song" && songs.length > 0
-      ? (songs[display.songIndex] ?? null)
-      : display.type === "jingle"
-      ? ({ title: display.title, id: -1, objectPath: "", createdAt: "" } as Jingle)
-      : null;
+  const playlist = playlistRef.current;
+  const currentTrack: UnifiedTrack | null = playlist[display.trackIdx] ?? null;
 
   return (
     <RadioEngineContext.Provider value={{
       isPlaying: display.isPlaying,
-      currentTrack, currentTrackType: display.title ? display.type : null,
-      togglePlay, songs, jingles,
-      songIndex: display.songIndex, songCount: display.songCount,
+      currentTrack: display.title ? currentTrack : null,
+      currentTrackType: display.title ? display.type : null,
+      togglePlay, songs, jingles, librarySongs, playlist,
+      trackIdx: display.trackIdx, songCount: display.songCount,
+      currentTime: display.currentTime, duration: display.duration,
+      isShuffle, toggleShuffle,
       analyserRef, testTts, playJingleNow,
       setVolume, setBassGain, setMidGain, setTrebleGain,
     }}>

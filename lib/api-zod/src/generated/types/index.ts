@@ -10,6 +10,8 @@ export * from './errorEnvelope';
 export * from './healthStatus';
 export * from './jingle';
 export * from './jingleInput';
+export * from './librarySong';
+export * from './librarySongInput';
 export * from './song';
 export * from './songInput';
 export * from './successMessage';

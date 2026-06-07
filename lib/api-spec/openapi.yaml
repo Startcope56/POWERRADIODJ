@@ -14,6 +14,8 @@ tags:
     description: Song management
   - name: jingles
     description: Jingle management
+  - name: library
+    description: Online music library (saved from search)
   - name: storage
     description: Object storage upload and serving endpoints
 paths:
@@ -99,7 +101,7 @@ paths:
     get:
       operationId: listJingles
       tags: [jingles]
-      summary: List all jingles (max 4)
+      summary: List all jingles
       responses:
         "200":
           description: List of jingles
@@ -147,6 +149,69 @@ paths:
       responses:
         "200":
           description: Jingle deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessMessage"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /library:
+    get:
+      operationId: listLibrarySongs
+      tags: [library]
+      summary: List all saved library songs
+      responses:
+        "200":
+          description: List of library songs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LibrarySong"
+    post:
+      operationId: addLibrarySong
+      tags: [library]
+      summary: Save a song to library
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LibrarySongInput"
+      responses:
+        "201":
+          description: Song saved to library
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibrarySong"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /library/{id}:
+    delete:
+      operationId: deleteLibrarySong
+      tags: [library]
+      summary: Remove a song from library
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Song removed
           content:
             application/json:
               schema:
@@ -296,6 +361,53 @@ components:
       required:
         - title
         - objectPath
+
+    LibrarySong:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        artist:
+          type: ["string", "null"]
+        artworkUrl:
+          type: ["string", "null"]
+        previewUrl:
+          type: string
+        durationMs:
+          type: ["number", "null"]
+        source:
+          type: string
+        createdAt:
+          type: string
+      required:
+        - id
+        - title
+        - previewUrl
+        - source
+        - createdAt
+
+    LibrarySongInput:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+        artist:
+          type: string
+        artworkUrl:
+          type: string
+        previewUrl:
+          type: string
+          minLength: 1
+        durationMs:
+          type: number
+        source:
+          type: string
+      required:
+        - title
+        - previewUrl
 
     SuccessMessage:
       type: object

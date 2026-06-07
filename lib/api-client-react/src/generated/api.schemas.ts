@@ -46,6 +46,31 @@ export interface JingleInput {
   durationSeconds?: number;
 }
 
+export interface LibrarySong {
+  id: number;
+  title: string;
+  /** @nullable */
+  artist?: string | null;
+  /** @nullable */
+  artworkUrl?: string | null;
+  previewUrl: string;
+  /** @nullable */
+  durationMs?: number | null;
+  source: string;
+  createdAt: string;
+}
+
+export interface LibrarySongInput {
+  /** @minLength 1 */
+  title: string;
+  artist?: string;
+  artworkUrl?: string;
+  /** @minLength 1 */
+  previewUrl: string;
+  durationMs?: number;
+  source?: string;
+}
+
 export interface SuccessMessage {
   message: string;
 }
