@@ -101,85 +101,58 @@ function buildUnifiedPlaylist(songs: Song[], librarySongs: LibrarySong[], shuffl
   return tracks;
 }
 
-// ── Philippines time (UTC+8) ──────────────────────────────────────────────────
-function buildTagalogTimeCheck(): string {
+// ── Time check — simple English, Philippines time (UTC+8) ────────────────────
+function buildTimeCheckText(): string {
   const now = new Date();
-  const parts = new Intl.DateTimeFormat("en-US", {
+  const phTime = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Manila",
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(now);
-
-  const h  = parseInt(parts.find(p => p.type === "hour")?.value   ?? "0");
-  const m  = parseInt(parts.find(p => p.type === "minute")?.value ?? "0");
-  const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
-
-  // Spanish-influenced Filipino broadcast hour names
-  const hourTag = [
-    "alas dose", "ala una", "alas dos", "alas tres", "alas kwatro",
-    "alas singko", "alas sais", "alas siyete", "alas otso",
-    "alas nwebe", "alas diyez", "alas onse", "alas dose",
-  ];
-  const hourName = hourTag[h12] ?? "alas dose";
-
-  let period: string;
-  if      (h === 0)       period = "ng hatinggabi";
-  else if (h < 5)         period = "ng madaling araw";
-  else if (h < 12)        period = "ng umaga";
-  else if (h === 12)      period = "ng tanghali";
-  else if (h < 19)        period = "ng hapon";
-  else                    period = "ng gabi";
-
-  let minStr = "";
-  if      (m === 0)  minStr = "en punto ";
-  else if (m === 15) minStr = "kinse ";
-  else if (m === 30) minStr = "y medya ";
-  else if (m === 45) minStr = "menos kinse ";
-  else               minStr = `at ${m} minuto `;
-
-  const timeLabel = h === 0 && m === 0
-    ? "hatinggabi na"
-    : `${hourName} ${minStr}${period}`;
-
-  return (
-    `Time check. ${timeLabel}. ` +
-    `Nandito pa rin kayo sa Power Love FM. ` +
-    `Maraming salamat at patuloy kayong nakikinig. ` +
-    `Ito ang inyong istasyon ng pag-ibig.`
-  );
+    hour:     "numeric",
+    minute:   "2-digit",
+    hour12:   true,
+  }).format(now);
+  // e.g. "4:35 PM" → "Time check. 4:35 PM. Philippine time."
+  return `Time check. ${phTime}. Philippine time.`;
 }
 
-function pickTagalogVoice(): SpeechSynthesisVoice | null {
+// Sweet American female voice — never Filipino (sounds robotic on most devices)
+function pickAmericanFemaleVoice(): SpeechSynthesisVoice | null {
   const voices = window.speechSynthesis.getVoices();
-  const fil = voices.find(v =>
-    v.lang.startsWith("fil") || v.lang.startsWith("tl") ||
-    v.name.toLowerCase().includes("filipino") ||
-    v.name.toLowerCase().includes("tagalog")
-  );
-  if (fil) return fil;
+  // Ordered by quality: Microsoft neural first, Apple neural, then standard
   const priority = [
-    "samantha", "karen", "victoria", "fiona", "allison", "ava",
-    "serena", "moira", "zoe", "tessa",
-    "google us english", "microsoft zira", "microsoft hazel",
+    "microsoft aria",        // Windows 11 — very natural
+    "microsoft jenny",       // Windows 11 — warm
+    "microsoft michelle",    // Windows 11
+    "microsoft eva",         // Windows
+    "microsoft zira",        // Windows 10
+    "ava (premium)",         // macOS Ventura+ neural
+    "samantha (premium)",    // macOS Ventura+ neural
+    "allison (premium)",     // macOS neural
+    "samantha",              // macOS classic — sweet & clear
+    "allison",               // macOS
+    "victoria",              // macOS
+    "karen",                 // macOS
+    "fiona",                 // macOS
+    "google us english",     // Chrome Android
   ];
   for (const name of priority) {
     const v = voices.find(vx => vx.name.toLowerCase().includes(name));
-    if (v) return v;
+    if (v && (v.lang.startsWith("en-US") || v.lang.startsWith("en-AU") || v.lang.startsWith("en")))
+      return v;
   }
-  return voices.find(v => v.lang.startsWith("en-")) || null;
+  // Fall back to any en-US voice
+  return voices.find(v => v.lang === "en-US") || voices.find(v => v.lang.startsWith("en-")) || null;
 }
 
 function speakTimeCheck(onDone: () => void): void {
   if (!window.speechSynthesis) { onDone(); return; }
   window.speechSynthesis.cancel();
   const doSpeak = () => {
-    const utter     = new SpeechSynthesisUtterance(buildTagalogTimeCheck());
-    utter.rate      = 0.72;
-    utter.pitch     = 1.05;
+    const utter     = new SpeechSynthesisUtterance(buildTimeCheckText());
+    utter.rate      = 0.85;   // natural, not too slow
+    utter.pitch     = 1.15;   // slightly higher = sweeter
     utter.volume    = 1.0;
-    utter.lang      = "fil-PH";
-    const voice = pickTagalogVoice();
+    utter.lang      = "en-US";
+    const voice = pickAmericanFemaleVoice();
     if (voice) utter.voice = voice;
     utter.onend   = onDone;
     utter.onerror = onDone;
