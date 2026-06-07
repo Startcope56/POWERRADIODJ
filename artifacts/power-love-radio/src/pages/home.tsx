@@ -15,17 +15,67 @@ import {
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 
-// ── iTunes search types ───────────────────────────────────────────────────────
+// ── YouTube search via Piped API (free, no key) ───────────────────────────────
 
-type ItunesTrack = {
-  trackId: number;
-  trackName: string;
-  artistName: string;
-  artworkUrl100: string;
-  previewUrl: string;
-  trackTimeMillis: number;
-  collectionName: string;
+type YouTubeResult = {
+  videoId: string;
+  title: string;
+  channel: string;
+  thumbnail: string;
+  duration: number; // seconds
 };
+
+type PipedItem = {
+  url: string;
+  title: string;
+  uploaderName: string;
+  thumbnail: string;
+  duration: number;
+  type: string;
+};
+
+const PIPED_INSTANCES = [
+  "https://pipedapi.kavin.rocks",
+  "https://api.piped.projectsegfau.lt",
+  "https://piped-api.privacy.com.de",
+];
+
+async function searchYouTube(q: string): Promise<YouTubeResult[]> {
+  const encoded = encodeURIComponent(q);
+  for (const base of PIPED_INSTANCES) {
+    try {
+      const controller = new AbortController();
+      const tid = setTimeout(() => controller.abort(), 6000);
+      const res = await fetch(`${base}/search?q=${encoded}&filter=music_songs`, {
+        signal: controller.signal,
+      });
+      clearTimeout(tid);
+      if (!res.ok) continue;
+      const data = await res.json() as { items: PipedItem[] };
+      if (!Array.isArray(data.items)) continue;
+      return data.items
+        .filter(it => it.type === "stream" && it.url)
+        .slice(0, 20)
+        .map(it => ({
+          videoId: it.url.replace("/watch?v=", "").split("&")[0]!,
+          title:   it.title,
+          channel: it.uploaderName,
+          thumbnail: it.thumbnail,
+          duration: it.duration,
+        }));
+    } catch {
+      continue;
+    }
+  }
+  return [];
+}
+
+function fmtDuration(s: number): string {
+  if (!s || s < 0) return "";
+  const m = Math.floor(s / 60);
+  const sec = Math.floor(s % 60);
+  return `${m}:${String(sec).padStart(2, "0")}`;
+}
 
 // ── canvas helpers ────────────────────────────────────────────────────────────
 
@@ -124,6 +174,7 @@ export default function Home() {
     trackIdx, songCount,
     currentTime, duration,
     isShuffle, toggleShuffle,
+    ytVideoId, onYouTubeEnded,
     analyserRef, testTts, playJingleNow,
     setVolume, setBassGain, setMidGain, setTrebleGain,
   } = useRadioEngine();
@@ -132,36 +183,50 @@ export default function Home() {
   const addLibrary  = useAddLibrarySong();
   const delLibrary  = useDeleteLibrarySong();
 
-  const [copied, setCopied]       = useState(false);
-  const [volume, setVolumeState]  = useState(1.0);
-  const [bass,   setBassState]    = useState(0);
-  const [mid,    setMidState]     = useState(0);
-  const [treble, setTrebleState]  = useState(0);
+  const [copied, setCopied]         = useState(false);
+  const [volume, setVolumeState]    = useState(1.0);
+  const [bass,   setBassState]      = useState(0);
+  const [mid,    setMidState]       = useState(0);
+  const [treble, setTrebleState]    = useState(0);
   const [crossfader, setCrossfader] = useState(50);
 
-  const [tab, setTab]             = useState<Tab>("playlist");
-  const [query, setQuery]         = useState("");
-  const [results, setResults]     = useState<ItunesTrack[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [previewId, setPreviewId] = useState<number | null>(null);
-  const [savingId, setSavingId]   = useState<number | null>(null);
-  const [savedIds, setSavedIds]   = useState<Set<number>>(new Set());
-  const previewAudioRef           = useRef<HTMLAudioElement | null>(null);
+  const [tab, setTab]               = useState<Tab>("playlist");
+  const [query, setQuery]           = useState("");
+  const [ytResults, setYtResults]   = useState<YouTubeResult[]>([]);
+  const [searching, setSearching]   = useState(false);
+  const [previewVideoId, setPreviewVideoId] = useState<string | null>(null);
+  const [savingId, setSavingId]     = useState<string | null>(null);
+  const [savedVideoIds, setSavedVideoIds] = useState<Set<string>>(new Set());
 
   const vuLeftRef  = useRef<HTMLCanvasElement>(null);
   const vuRightRef = useRef<HTMLCanvasElement>(null);
   const eqRef      = useRef<HTMLCanvasElement>(null);
   const rafRef     = useRef<number>(0);
 
-  // Track which iTunes IDs are already in library
+  // Track which YouTube video IDs are already in library
   useEffect(() => {
-    const ids = new Set<number>();
+    const ids = new Set<string>();
     librarySongs.forEach(s => {
-      const m = s.previewUrl.match(/\/(\d+)\//);
-      if (m) ids.add(parseInt(m[1]!));
+      if (s.previewUrl.startsWith("yt:")) ids.add(s.previewUrl.slice(3));
     });
-    setSavedIds(ids);
+    setSavedVideoIds(ids);
   }, [librarySongs]);
+
+  // Listen for YouTube iframe postMessage (video ended = state 0)
+  useEffect(() => {
+    if (!ytVideoId) return;
+    const handler = (e: MessageEvent) => {
+      if (e.origin !== "https://www.youtube.com") return;
+      try {
+        const data = JSON.parse(typeof e.data === "string" ? e.data : "{}") as { event?: string; info?: number };
+        if (data.event === "onStateChange" && data.info === 0) {
+          onYouTubeEnded();
+        }
+      } catch { /* ignore */ }
+    };
+    window.addEventListener("message", handler);
+    return () => window.removeEventListener("message", handler);
+  }, [ytVideoId, onYouTubeEnded]);
 
   // ── RAF audio visualizer ──────────────────────────────────────────────────
   useEffect(() => {
@@ -204,19 +269,13 @@ export default function Home() {
   const handleMid    = useCallback((v: number)  => { setMidState(v);    setMidGain(v);  }, [setMidGain]);
   const handleTreble = useCallback((v: number)  => { setTrebleState(v); setTrebleGain(v); }, [setTrebleGain]);
 
-  // ── iTunes search ─────────────────────────────────────────────────────────
+  // ── YouTube / Piped search ────────────────────────────────────────────────
   const handleSearch = useCallback(async () => {
     if (!query.trim()) return;
     setSearching(true);
-    setResults([]);
-    try {
-      const url = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&limit=20&country=PH`;
-      const res = await fetch(url);
-      const data = await res.json() as { results: ItunesTrack[] };
-      setResults(data.results.filter(r => r.previewUrl));
-    } catch {
-      setResults([]);
-    }
+    setYtResults([]);
+    const results = await searchYouTube(query);
+    setYtResults(results);
     setSearching(false);
   }, [query]);
 
@@ -224,39 +283,24 @@ export default function Home() {
     if (e.key === "Enter") handleSearch();
   }, [handleSearch]);
 
-  // ── Preview iTunes track ──────────────────────────────────────────────────
-  const togglePreview = useCallback((track: ItunesTrack) => {
-    if (previewId === track.trackId) {
-      previewAudioRef.current?.pause();
-      setPreviewId(null);
-      return;
-    }
-    if (previewAudioRef.current) {
-      previewAudioRef.current.pause();
-      previewAudioRef.current.src = track.previewUrl;
-      previewAudioRef.current.play().catch(() => {});
-    } else {
-      const a = new Audio(track.previewUrl);
-      a.play().catch(() => {});
-      a.onended = () => setPreviewId(null);
-      previewAudioRef.current = a;
-    }
-    setPreviewId(track.trackId);
-  }, [previewId]);
+  // Toggle preview via embedded YouTube iframe (shows/hides mini player)
+  const toggleYtPreview = useCallback((videoId: string) => {
+    setPreviewVideoId(prev => prev === videoId ? null : videoId);
+  }, []);
 
-  // ── Save to library ───────────────────────────────────────────────────────
-  const saveToLibrary = useCallback(async (track: ItunesTrack) => {
-    setSavingId(track.trackId);
+  // ── Save YouTube track to library ─────────────────────────────────────────
+  const saveYtToLibrary = useCallback(async (r: YouTubeResult) => {
+    setSavingId(r.videoId);
     await addLibrary.mutateAsync({ data: {
-      title:      track.trackName,
-      artist:     track.artistName,
-      artworkUrl: track.artworkUrl100.replace("100x100", "300x300"),
-      previewUrl: track.previewUrl,
-      durationMs: track.trackTimeMillis,
-      source:     "itunes",
+      title:      r.title,
+      artist:     r.channel,
+      artworkUrl: r.thumbnail,
+      previewUrl: `yt:${r.videoId}`,
+      durationMs: r.duration * 1000,
+      source:     "youtube",
     } });
     await queryClient.invalidateQueries({ queryKey: getListLibrarySongsQueryKey() });
-    setSavedIds(prev => new Set([...prev, track.trackId]));
+    setSavedVideoIds(prev => new Set([...prev, r.videoId]));
     setSavingId(null);
   }, [addLibrary, queryClient]);
 
@@ -581,6 +625,27 @@ export default function Home() {
           </div>
         </div>
 
+        {/* ── YOUTUBE IFRAME — auto-DJ full song player ── */}
+        {ytVideoId && (
+          <div className="w-full mb-4 rounded-2xl overflow-hidden border border-red-500/30 shadow-[0_0_30px_rgba(255,0,0,0.15)]">
+            <div className="flex items-center gap-2 px-3 py-2 bg-red-600/20 border-b border-red-500/20">
+              <span className="text-[11px] text-red-400 font-bold tracking-wide">▶ YouTube</span>
+              <span className="text-[10px] text-white/40 flex-1 truncate">{currentTrack?.title}</span>
+              <span className="text-[9px] text-red-400/60">FULL SONG</span>
+            </div>
+            <div style={{ aspectRatio: "16/9" }}>
+              <iframe
+                key={ytVideoId}
+                src={`https://www.youtube.com/embed/${ytVideoId}?autoplay=1&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}&playsinline=1`}
+                allow="autoplay; encrypted-media; picture-in-picture"
+                allowFullScreen
+                className="w-full h-full"
+                style={{ border: "none", display: "block" }}
+              />
+            </div>
+          </div>
+        )}
+
         {/* ── PLAYLIST TAB ── */}
         {tab === "playlist" && (
           <div className="w-full bg-black/40 border border-white/5 rounded-2xl p-4 mb-5" style={{ minHeight: 200 }}>
@@ -592,6 +657,7 @@ export default function Home() {
               ) : (
                 playlist.map((track, i) => {
                   const active = currentTrackType === "song" && i === trackIdx;
+                  const isYt   = track.audioUrl.startsWith("yt:");
                   return (
                     <div key={track.id}
                       className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border transition-all duration-200 ${
@@ -612,9 +678,11 @@ export default function Home() {
                         )}
                       </div>
                       <div className="flex items-center gap-1.5 flex-shrink-0">
-                        {track.source === "library" && (
+                        {isYt ? (
+                          <span className="text-[9px] text-red-400/70 border border-red-400/20 rounded px-1 py-0.5">YT</span>
+                        ) : track.source === "library" ? (
                           <span className="text-[9px] text-purple-400/60 border border-purple-400/20 rounded px-1 py-0.5">30s</span>
-                        )}
+                        ) : null}
                         {active && <div className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse" />}
                       </div>
                     </div>
@@ -636,11 +704,11 @@ export default function Home() {
                   type="text" value={query}
                   onChange={e => setQuery(e.target.value)}
                   onKeyDown={handleSearchKey}
-                  placeholder="Maghanap ng kanta (e.g. Ikaw Yeng)"
+                  placeholder="Maghanap ng buong kanta sa YouTube…"
                   className="flex-1 bg-transparent text-sm text-white placeholder-white/30 outline-none"
                 />
                 {query && (
-                  <button onClick={() => { setQuery(""); setResults([]); }}>
+                  <button onClick={() => { setQuery(""); setYtResults([]); setPreviewVideoId(null); }}>
                     <X className="w-3.5 h-3.5 text-white/30 hover:text-white/60" />
                   </button>
                 )}
@@ -648,40 +716,68 @@ export default function Home() {
               <button onClick={handleSearch} disabled={searching || !query.trim()}
                 className="px-4 rounded-xl bg-rose-500 text-white font-semibold text-sm hover:bg-rose-400 disabled:opacity-40 active:scale-95 transition-all flex-shrink-0"
               >
-                {searching ? "..." : "Hanapin"}
+                {searching ? "…" : "Hanapin"}
               </button>
             </div>
 
-            <p className="text-[10px] text-white/25 text-center mb-3">
-              Gumagamit ng iTunes · 30-segundo na preview · I-save sa Library para mapalaro
+            <p className="text-[10px] text-white/25 text-center mb-3 flex items-center justify-center gap-1.5">
+              <span className="text-red-400/60">▶ YouTube</span>
+              · Buong kanta · I-save sa Library para sa Auto-DJ
             </p>
+
+            {/* YouTube mini-preview iframe */}
+            {previewVideoId && (
+              <div className="w-full mb-3 rounded-xl overflow-hidden border border-white/10">
+                <div style={{ aspectRatio: "16/9" }}>
+                  <iframe
+                    key={previewVideoId}
+                    src={`https://www.youtube.com/embed/${previewVideoId}?autoplay=1&playsinline=1`}
+                    allow="autoplay; encrypted-media"
+                    allowFullScreen
+                    className="w-full h-full"
+                    style={{ border: "none", display: "block" }}
+                  />
+                </div>
+              </div>
+            )}
 
             {/* Results */}
             {searching && (
-              <div className="text-center py-8 text-white/40 text-sm">Naghahanap...</div>
+              <div className="text-center py-8 text-white/40 text-sm">Naghahanap sa YouTube…</div>
             )}
-            {!searching && results.length === 0 && query && (
+            {!searching && ytResults.length === 0 && query && (
               <div className="text-center py-8 text-white/40 text-sm">Walang resulta. Subukan ang ibang keywords.</div>
             )}
             <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
-              {results.map(track => {
-                const isSaved    = savedIds.has(track.trackId);
-                const isPreviewing = previewId === track.trackId;
+              {ytResults.map(r => {
+                const isSaved    = savedVideoIds.has(r.videoId);
+                const isPreviewing = previewVideoId === r.videoId;
                 return (
-                  <div key={track.trackId}
-                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-white/[0.04] border border-white/5 hover:bg-white/[0.07] transition-all"
+                  <div key={r.videoId}
+                    className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border transition-all ${
+                      isPreviewing
+                        ? "bg-red-500/10 border-red-500/30"
+                        : "bg-white/[0.04] border-white/5 hover:bg-white/[0.07]"
+                    }`}
                   >
-                    <img src={track.artworkUrl100} alt="" className="w-10 h-10 rounded-lg object-cover flex-shrink-0" />
+                    <div className="relative flex-shrink-0 w-14 h-10 rounded-lg overflow-hidden bg-black">
+                      <img src={r.thumbnail} alt="" className="w-full h-full object-cover" />
+                      {r.duration > 0 && (
+                        <span className="absolute bottom-0.5 right-0.5 text-[8px] font-bold text-white bg-black/80 px-1 rounded">
+                          {fmtDuration(r.duration)}
+                        </span>
+                      )}
+                    </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-white truncate">{track.trackName}</p>
-                      <p className="text-xs text-white/40 truncate">{track.artistName}</p>
+                      <p className="text-sm font-medium text-white truncate leading-tight">{r.title}</p>
+                      <p className="text-xs text-white/40 truncate">{r.channel}</p>
                     </div>
                     <div className="flex items-center gap-1.5 flex-shrink-0">
-                      {/* Preview button */}
-                      <button onClick={() => togglePreview(track)}
+                      {/* Preview button — embed YouTube player */}
+                      <button onClick={() => toggleYtPreview(r.videoId)}
                         className={`w-8 h-8 rounded-full flex items-center justify-center border transition-all ${
                           isPreviewing
-                            ? "bg-rose-500/30 border-rose-500/50 text-rose-400"
+                            ? "bg-red-500/30 border-red-500/50 text-red-400"
                             : "bg-white/5 border-white/10 text-white/50 hover:text-white"
                         }`}
                       >
@@ -689,14 +785,14 @@ export default function Home() {
                           ? <span className="text-[10px] font-bold">■</span>
                           : <Play className="w-3.5 h-3.5 ml-0.5" />}
                       </button>
-                      {/* Save button */}
+                      {/* Save to library */}
                       <button
-                        onClick={() => !isSaved && saveToLibrary(track)}
-                        disabled={isSaved || savingId === track.trackId}
+                        onClick={() => !isSaved && saveYtToLibrary(r)}
+                        disabled={isSaved || savingId === r.videoId}
                         className={`w-8 h-8 rounded-full flex items-center justify-center border transition-all ${
                           isSaved
                             ? "bg-green-500/20 border-green-500/40 text-green-400"
-                            : savingId === track.trackId
+                            : savingId === r.videoId
                             ? "bg-white/5 border-white/10 text-white/30"
                             : "bg-white/5 border-white/10 text-white/50 hover:bg-rose-500/20 hover:border-rose-500/40 hover:text-rose-400"
                         }`}
@@ -718,35 +814,53 @@ export default function Home() {
               <div className="bg-black/40 border border-white/5 rounded-2xl p-8 text-center">
                 <BookOpen className="w-8 h-8 text-white/20 mx-auto mb-3" />
                 <p className="text-white/40 text-sm">Library mo ay walang laman.</p>
-                <p className="text-white/25 text-xs mt-1">Pumunta sa Search tab para maghanap ng kanta.</p>
+                <p className="text-white/25 text-xs mt-1">Pumunta sa Search tab para maghanap ng buong kanta sa YouTube.</p>
               </div>
             ) : (
               <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
-                {librarySongs.map(song => (
-                  <div key={song.id}
-                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-white/[0.04] border border-white/5"
-                  >
-                    {song.artworkUrl ? (
-                      <img src={song.artworkUrl} alt="" className="w-10 h-10 rounded-lg object-cover flex-shrink-0" />
-                    ) : (
-                      <div className="w-10 h-10 rounded-lg bg-white/10 flex-shrink-0 flex items-center justify-center">
-                        <Radio className="w-4 h-4 text-white/30" />
+                {librarySongs.map(song => {
+                  const isYt = song.previewUrl.startsWith("yt:");
+                  const ytId = isYt ? song.previewUrl.slice(3) : null;
+                  return (
+                    <div key={song.id}
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-white/[0.04] border border-white/5"
+                    >
+                      {song.artworkUrl ? (
+                        <img src={song.artworkUrl} alt="" className="w-10 h-10 rounded-lg object-cover flex-shrink-0" />
+                      ) : (
+                        <div className="w-10 h-10 rounded-lg bg-white/10 flex-shrink-0 flex items-center justify-center">
+                          <Radio className="w-4 h-4 text-white/30" />
+                        </div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-white truncate">{song.title}</p>
+                        <p className="text-xs text-white/40 truncate">{song.artist ?? "Unknown"}</p>
                       </div>
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-white truncate">{song.title}</p>
-                      <p className="text-xs text-white/40 truncate">{song.artist ?? "Unknown"}</p>
+                      <div className="flex items-center gap-1.5 flex-shrink-0">
+                        {isYt ? (
+                          <span className="text-[9px] text-red-400/70 border border-red-400/20 rounded px-1 py-0.5">YT</span>
+                        ) : (
+                          <span className="text-[9px] text-purple-400/60 border border-purple-400/20 rounded px-1 py-0.5">30s</span>
+                        )}
+                        {ytId && (
+                          <a
+                            href={`https://www.youtube.com/watch?v=${ytId}`}
+                            target="_blank" rel="noreferrer"
+                            className="w-7 h-7 rounded-full flex items-center justify-center border border-red-500/20 text-red-400/50 hover:text-red-400 hover:border-red-500/40 transition-all"
+                            title="Buksan sa YouTube"
+                          >
+                            <Play className="w-3 h-3 ml-0.5" />
+                          </a>
+                        )}
+                        <button onClick={() => removeFromLibrary(song.id)}
+                          className="w-7 h-7 rounded-full flex items-center justify-center border border-white/10 text-white/30 hover:text-red-400 hover:border-red-500/30 transition-all"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1.5 flex-shrink-0">
-                      <span className="text-[9px] text-purple-400/60 border border-purple-400/20 rounded px-1 py-0.5">30s</span>
-                      <button onClick={() => removeFromLibrary(song.id)}
-                        className="w-8 h-8 rounded-full flex items-center justify-center border border-white/10 text-white/30 hover:text-red-400 hover:border-red-500/30 transition-all"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

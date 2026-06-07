@@ -58,6 +58,8 @@ export type RadioEngineContextType = {
   duration: number;
   isShuffle: boolean;
   toggleShuffle: () => void;
+  ytVideoId: string | null;
+  onYouTubeEnded: () => void;
   analyserRef: React.RefObject<AnalyserNode | null>;
   testTts: () => void;
   playJingleNow: (jingle: Jingle) => void;
@@ -174,6 +176,7 @@ export function RadioEngineProvider({ children }: { children: React.ReactNode })
   const { data: librarySongs = [] } = useListLibrarySongs({ query: { queryKey: getListLibrarySongsQueryKey() } });
 
   const [isShuffle, setIsShuffle] = useState(false);
+  const [ytVideoId, setYtVideoId] = useState<string | null>(null);
   const [display, setDisplay] = useState<DisplayState>({
     isPlaying: false, title: "", artist: null, artworkUrl: null,
     type: "song", trackIdx: 0, songCount: 0,
@@ -342,7 +345,6 @@ export function RadioEngineProvider({ children }: { children: React.ReactNode })
 
     const goNextTrack = () => {
       e.trackIdx = (e.trackIdx + 1) % e.playlist.length;
-      // If we wrapped around and shuffle is on, reshuffle
       if (e.trackIdx === 0 && e.isShuffle && e.playlist.length > 1) {
         const reshuffled = buildUnifiedPlaylist(e.songs, e.librarySongs, true);
         e.playlist = reshuffled;
@@ -353,6 +355,13 @@ export function RadioEngineProvider({ children }: { children: React.ReactNode })
         ...d, title: track.title, artist: track.artist,
         artworkUrl: track.artworkUrl, type: "song", trackIdx: e.trackIdx, songCount: e.songCount,
       }));
+      if (track.audioUrl.startsWith("yt:")) {
+        // YouTube full-song — signal UI to show iframe player
+        activeEl()?.pause();
+        setYtVideoId(track.audioUrl.slice(3));
+        return; // onYouTubeEnded will call advanceAndPlay when done
+      }
+      setYtVideoId(null);
       crossfadeTo(track.audioUrl, advanceAndPlay);
     };
 
@@ -393,6 +402,7 @@ export function RadioEngineProvider({ children }: { children: React.ReactNode })
       activeEl()?.pause(); inactiveEl()?.pause();
       window.speechSynthesis?.pause();
       cancelAnimationFrame(progressRaf.current);
+      setYtVideoId(null);
       e.isPlaying = false;
       setDisplay(d => ({ ...d, isPlaying: false }));
     } else {
@@ -400,12 +410,17 @@ export function RadioEngineProvider({ children }: { children: React.ReactNode })
       setDisplay(d => ({ ...d, isPlaying: true }));
       if (ctx.current?.state === "suspended") ctx.current.resume();
       startProgressRaf();
-      if (activeEl()?.src && activeEl()?.paused) {
-        activeEl().play().catch(() => {}); window.speechSynthesis?.resume(); return;
-      }
       if (e.playlist.length === 0) return;
       const track = e.playlist[e.trackIdx]!;
       setDisplay(d => ({ ...d, title: track.title, artist: track.artist, artworkUrl: track.artworkUrl, type: "song", trackIdx: e.trackIdx, isPlaying: true }));
+      if (track.audioUrl.startsWith("yt:")) {
+        setYtVideoId(track.audioUrl.slice(3));
+        return;
+      }
+      setYtVideoId(null);
+      if (activeEl()?.src && activeEl()?.paused) {
+        activeEl().play().catch(() => {}); window.speechSynthesis?.resume(); return;
+      }
       playDirect(track.audioUrl, advanceAndPlay);
       attachTimeupdate();
     }
@@ -414,6 +429,13 @@ export function RadioEngineProvider({ children }: { children: React.ReactNode })
   const toggleShuffle = useCallback(() => {
     setIsShuffle(prev => !prev);
   }, []);
+
+  const onYouTubeEnded = useCallback(() => {
+    setYtVideoId(null);
+    if (eng.current.isPlaying) {
+      advanceAndPlay();
+    }
+  }, [advanceAndPlay]);
 
   const testTts = useCallback(() => {
     initAudio();
@@ -483,6 +505,7 @@ export function RadioEngineProvider({ children }: { children: React.ReactNode })
       trackIdx: display.trackIdx, songCount: display.songCount,
       currentTime: display.currentTime, duration: display.duration,
       isShuffle, toggleShuffle,
+      ytVideoId, onYouTubeEnded,
       analyserRef, testTts, playJingleNow,
       setVolume, setBassGain, setMidGain, setTrebleGain,
     }}>
